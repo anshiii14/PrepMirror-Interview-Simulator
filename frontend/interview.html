@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PrepMirror — Interview</title>
+    <link rel="stylesheet" href="/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+</head>
+<body class="interview-page">
+    <div class="noise"></div>
+
+    <header class="interview-header">
+        <a href="/" class="logo">PrepMirror<span class="dot">.</span></a>
+        <div class="project-badge" id="projectBadge">Loading...</div>
+        <div class="topic-badge" id="topicBadge"></div>
+        <button class="end-btn" id="endBtn">End Interview</button>
+    </header>
+
+    <main class="interview-container">
+        <div class="chat-window" id="chatWindow"></div>
+
+        <!-- Evaluation panel (shows after each answer) -->
+        <div class="eval-panel" id="evalPanel" style="display:none">
+            <div class="eval-row">
+                <div class="eval-keywords">
+                    <span class="eval-label">Keywords</span>
+                    <div class="kw-chips" id="kwHit"></div>
+                    <div class="kw-chips missed" id="kwMissed"></div>
+                </div>
+                <div class="eval-impression" id="evalImpression"></div>
+            </div>
+            <div class="eval-gap" id="evalGap"></div>
+        </div>
+
+        <div class="input-area">
+            <textarea id="answerInput" placeholder="Type your answer... (Enter to send, Shift+Enter for new line)" rows="3"></textarea>
+            <div class="btn-col">
+                <button class="send-btn" id="sendBtn">Send →</button>
+                <button class="skip-btn" id="skipBtn">Skip ↷</button>
+            </div>
+        </div>
+    </main>
+
+    <!-- Skip reason modal -->
+    <div class="modal-overlay" id="skipModal" style="display:none">
+        <div class="modal">
+            <div class="modal-title">Why are you skipping?</div>
+            <p class="modal-sub">This helps us give you better feedback in the report.</p>
+            <button class="modal-option" data-reason="dont_know">
+                <span class="modal-icon">🤷</span>
+                <div>
+                    <div class="modal-opt-title">I don't know this</div>
+                    <div class="modal-opt-sub">Will be marked as a weak topic</div>
+                </div>
+            </button>
+            <button class="modal-option" data-reason="cant_articulate">
+                <span class="modal-icon">💭</span>
+                <div>
+                    <div class="modal-opt-title">I know but can't articulate it</div>
+                    <div class="modal-opt-sub">Will be marked as needs practice</div>
+                </div>
+            </button>
+            <button class="modal-option" data-reason="not_relevant">
+                <span class="modal-icon">⏭</span>
+                <div>
+                    <div class="modal-opt-title">Not relevant to my project</div>
+                    <div class="modal-opt-sub">Won't affect your report</div>
+                </div>
+            </button>
+            <button class="modal-cancel" id="modalCancel">Cancel</button>
+        </div>
+    </div>
+
+    <script>
+        let sessionId = localStorage.getItem("session_id");
+        let projectName = localStorage.getItem("project_name");
+        let projectAnalysis = JSON.parse(localStorage.getItem("project_analysis"));
+        let currentQuestion = localStorage.getItem("current_question");
+        let currentTopic = localStorage.getItem("current_topic");
+        let conversationHistory = JSON.parse(localStorage.getItem("conversation_history") || "[]");
+        let topicsCovered = JSON.parse(localStorage.getItem("topics_covered") || "[]");
+        let isProcessing = false;
+
+        document.getElementById("projectBadge").textContent = projectName;
+        document.getElementById("topicBadge").textContent = currentTopic;
+        addMessage("interviewer", currentQuestion);
+
+        function addMessage(role, text, isFollowup = false, isSkipped = false) {
+            const chatWindow = document.getElementById("chatWindow");
+            const msg = document.createElement("div");
+            msg.classList.add("message", role);
+            if (isFollowup) msg.classList.add("followup");
+
+            if (role === "interviewer") {
+                msg.innerHTML = `
+                    <div class="msg-label">${isFollowup ? "↳ Follow-up" : "Interviewer"}</div>
+                    <div class="msg-text">${text}</div>`;
+            } else if (isSkipped) {
+                msg.innerHTML = `<div class="msg-label">You</div><div class="msg-text skipped-text">⏭ Skipped</div>`;
+            } else {
+                msg.innerHTML = `<div class="msg-label">You</div><div class="msg-text">${text}</div>`;
+            }
+            chatWindow.appendChild(msg);
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+
+        function addThinking() {
+            const chatWindow = document.getElementById("chatWindow");
+            const msg = document.createElement("div");
+            msg.classList.add("message", "interviewer", "thinking");
+            msg.id = "thinkingMsg";
+            msg.innerHTML = `<div class="msg-label">Interviewer</div><div class="msg-text"><span class="dot-anim">Evaluating</span></div>`;
+            chatWindow.appendChild(msg);
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+
+        function removeThinking() {
+            const el = document.getElementById("thinkingMsg");
+            if (el) el.remove();
+        }
+
+        function showEvaluation(data) {
+            const panel = document.getElementById("evalPanel");
+            const kwHit = document.getElementById("kwHit");
+            const kwMissed = document.getElementById("kwMissed");
+            const impression = document.getElementById("evalImpression");
+            const gap = document.getElementById("evalGap");
+
+            kwHit.innerHTML = (data.keywords_hit || []).map(k => `<span class="kw-chip hit">✓ ${k}</span>`).join("");
+            kwMissed.innerHTML = (data.keywords_missed || []).map(k => `<span class="kw-chip miss">✗ ${k}</span>`).join("");
+            impression.textContent = `"${data.interviewer_impression}"`;
+            gap.textContent = data.gap_analysis || "";
+            panel.style.display = "block";
+        }
+
+        function setProcessing(val) {
+            isProcessing = val;
+            document.getElementById("sendBtn").disabled = val;
+            document.getElementById("skipBtn").disabled = val;
+        }
+
+        function handleNext(data) {
+            if (data.next_action === "end" || !data.next_question) {
+                endInterview();
+            } else {
+                currentQuestion = data.next_question;
+                currentTopic = data.next_topic;
+                document.getElementById("topicBadge").textContent = currentTopic;
+                addMessage("interviewer", currentQuestion, data.is_followup || false);
+                document.getElementById("evalPanel").style.display = "none";
+                setProcessing(false);
+            }
+        }
+
+        async function submitAnswer() {
+            if (isProcessing) return;
+            const input = document.getElementById("answerInput");
+            const answer = input.value.trim();
+            if (!answer) return;
+
+            addMessage("you", answer);
+            input.value = "";
+            addThinking();
+            setProcessing(true);
+            conversationHistory.push({question: currentQuestion, answer});
+
+            try {
+                const res = await fetch("/api/answer", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    credentials: "include",
+                    body: JSON.stringify({
+                        session_id: sessionId, question: currentQuestion,
+                        answer, topic: currentTopic,
+                        project_analysis: projectAnalysis,
+                        conversation_history: conversationHistory,
+                        topics_covered: topicsCovered
+                    })
+                });
+                const data = await res.json();
+                removeThinking();
+                showEvaluation(data);
+                if (!topicsCovered.includes(currentTopic)) topicsCovered.push(currentTopic);
+                setTimeout(() => handleNext(data), 2500);
+            } catch (err) {
+                removeThinking();
+                addMessage("interviewer", "Something went wrong. Please try again.");
+                setProcessing(false);
+            }
+        }
+
+        // Skip modal logic
+        document.getElementById("skipBtn").addEventListener("click", () => {
+            document.getElementById("skipModal").style.display = "flex";
+        });
+
+        document.getElementById("modalCancel").addEventListener("click", () => {
+            document.getElementById("skipModal").style.display = "none";
+        });
+
+        document.querySelectorAll(".modal-option").forEach(btn => {
+            btn.addEventListener("click", () => {
+                const reason = btn.dataset.reason;
+                document.getElementById("skipModal").style.display = "none";
+                doSkip(reason);
+            });
+        });
+
+        async function doSkip(reason) {
+            addMessage("you", "", false, true);
+            addThinking();
+            setProcessing(true);
+            if (!topicsCovered.includes(currentTopic)) topicsCovered.push(currentTopic);
+
+            try {
+                const res = await fetch("/api/skip", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    credentials: "include",
+                    body: JSON.stringify({
+                        session_id: sessionId, question: currentQuestion,
+                        topic: currentTopic, skip_reason: reason,
+                        project_analysis: projectAnalysis,
+                        topics_covered: topicsCovered
+                    })
+                });
+                const data = await res.json();
+                removeThinking();
+                document.getElementById("evalPanel").style.display = "none";
+                setTimeout(() => handleNext(data), 500);
+            } catch (err) {
+                removeThinking();
+                addMessage("interviewer", "Something went wrong. Please try again.");
+                setProcessing(false);
+            }
+        }
+
+        async function endInterview() {
+            addMessage("interviewer", "That wraps up the interview. Generating your report...");
+            setProcessing(true);
+            try {
+                const res = await fetch("/api/report", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    credentials: "include",
+                    body: JSON.stringify({session_id: sessionId, project_analysis: projectAnalysis})
+                });
+                const report = await res.json();
+                localStorage.setItem("report", JSON.stringify(report));
+                localStorage.setItem("project_name_report", projectName);
+                localStorage.setItem("session_id_report", sessionId);
+                setTimeout(() => window.location.href = "/result", 1000);
+            } catch (err) {
+                addMessage("interviewer", "Error generating report. Please refresh.");
+                setProcessing(false);
+            }
+        }
+
+        document.getElementById("sendBtn").addEventListener("click", submitAnswer);
+        document.getElementById("endBtn").addEventListener("click", () => {
+            if (confirm("End interview and get your report?")) endInterview();
+        });
+        document.getElementById("answerInput").addEventListener("keydown", e => {
+            if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submitAnswer(); }
+        });
+    </script>
+</body>
+</html>

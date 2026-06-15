@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PrepMirror — My History</title>
+    <link rel="stylesheet" href="/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+</head>
+<body class="history-page">
+    <div class="noise"></div>
+
+    <header>
+        <a href="/" class="logo">PrepMirror<span class="dot">.</span></a>
+        <nav class="nav">
+            <a href="/" class="nav-btn">New Interview →</a>
+        </nav>
+    </header>
+
+    <main class="history-container">
+        <div class="history-header">
+            <div>
+                <div class="card-label">YOUR PROGRESS</div>
+                <h1>Interview History</h1>
+            </div>
+            <p class="sub" id="sessionCount">Loading...</p>
+        </div>
+
+        <div id="sessionsList"></div>
+        <p class="empty-msg" id="emptyMsg" style="display:none">No interviews yet. <a href="/">Start your first one →</a></p>
+    </main>
+
+    <script>
+        fetch("/api/me", {credentials: "include"})
+            .then(r => r.json())
+            .then(data => { if (!data.logged_in) window.location.href = "/login"; });
+
+        fetch("/api/history", {credentials: "include"})
+            .then(r => r.json())
+            .then(sessions => {
+                const list = document.getElementById("sessionsList");
+                const countEl = document.getElementById("sessionCount");
+
+                if (!sessions.length) {
+                    document.getElementById("emptyMsg").style.display = "block";
+                    countEl.textContent = "No sessions yet.";
+                    return;
+                }
+
+                countEl.textContent = `${sessions.length} interview${sessions.length > 1 ? "s" : ""} completed`;
+
+                sessions.forEach(s => {
+                    const date = new Date(s.created_at).toLocaleDateString("en-IN", {
+                        day: "numeric", month: "short", year: "numeric"
+                    });
+
+                    const card = document.createElement("div");
+                    card.className = "session-card";
+                    card.innerHTML = `
+                        <div class="session-top">
+                            <div class="session-info">
+                                <div class="session-project">${s.project_name}</div>
+                                <div class="session-meta">
+                                    <span>${date}</span>
+                                    ${s.total_questions ? `<span>${s.total_questions} questions</span>` : ""}
+                                    ${s.skipped_count ? `<span>${s.skipped_count} skipped</span>` : ""}
+                                </div>
+                                ${s.overall_impression ? `<div class="session-impression">"${s.overall_impression.slice(0, 120)}..."</div>` : ""}
+                                <div class="session-topics">
+                                    ${(s.strong_topics || []).map(t => `<span class="tag mini-tag">${t}</span>`).join("")}
+                                    ${(s.weak_topics || []).map(t => `<span class="tag mini-tag weak-tag">${t}</span>`).join("")}
+                                </div>
+                            </div>
+                            <div class="session-actions">
+                                <button class="expand-btn" data-id="${s.id}">View Q&A ↓</button>
+                            </div>
+                        </div>
+                        <div class="qa-list" id="qa-${s.id}" style="display:none"></div>
+                    `;
+                    list.appendChild(card);
+
+                    card.querySelector(".expand-btn").addEventListener("click", async function() {
+                        const qaList = document.getElementById(`qa-${s.id}`);
+                        if (qaList.style.display === "none") {
+                            this.textContent = "Hide Q&A ↑";
+                            qaList.style.display = "flex";
+
+                            if (qaList.children.length === 0) {
+                                qaList.innerHTML = `<p class="loading-qa">Loading...</p>`;
+                                const res = await fetch(`/api/history/${s.id}`, {credentials: "include"});
+                                const detail = await res.json();
+                                qaList.innerHTML = "";
+
+                                if (!detail.qa || detail.qa.length === 0) {
+                                    qaList.innerHTML = `<p class="no-qa">No Q&A recorded.</p>`;
+                                    return;
+                                }
+
+                                detail.qa.forEach((qa, i) => {
+                                    const item = document.createElement("div");
+                                    item.className = `qa-item ${qa.skipped ? "qa-skipped" : ""}`;
+
+                                    const kwHitHtml = (qa.keywords_hit || []).map(k => `<span class="kw-chip hit">✓ ${k}</span>`).join("");
+                                    const kwMissHtml = (qa.keywords_missed || []).map(k => `<span class="kw-chip miss">✗ ${k}</span>`).join("");
+
+                                    item.innerHTML = `
+                                        <div class="qa-meta">
+                                            <span class="qa-topic">${qa.topic}</span>
+                                            ${qa.is_followup ? '<span class="qa-followup-badge">↳ Follow-up</span>' : ""}
+                                            ${qa.skipped ? `<span class="qa-skip-badge">⏭ ${qa.skip_reason ? qa.skip_reason.replace(/_/g,' ') : 'skipped'}</span>` : ""}
+                                        </div>
+                                        <div class="qa-q">Q${i+1}: ${qa.question}</div>
+                                        ${qa.skipped ? `<div class="qa-a muted">Skipped</div>` : `
+                                            <div class="qa-a">${qa.answer}</div>
+                                            ${qa.gap_analysis ? `<div class="qa-gap">📌 ${qa.gap_analysis}</div>` : ""}
+                                            <div class="kw-chips-row">${kwHitHtml}${kwMissHtml}</div>
+                                            ${qa.interviewer_impression ? `<div class="qa-impression">"${qa.interviewer_impression}"</div>` : ""}
+                                        `}
+                                    `;
+                                    qaList.appendChild(item);
+                                });
+                            }
+                        } else {
+                            this.textContent = "View Q&A ↓";
+                            qaList.style.display = "none";
+                        }
+                    });
+                });
+            });
+    </script>
+</body>
+</html>

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PrepMirror — Sign Up</title>
+    <link rel="stylesheet" href="/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+</head>
+<body class="auth-page">
+    <div class="noise"></div>
+
+    <header>
+        <a href="/" class="logo">PrepMirror<span class="dot">.</span></a>
+    </header>
+
+    <main class="auth-container">
+        <div class="auth-card">
+            <div class="card-label">GET STARTED</div>
+            <h1>Create account</h1>
+            <p class="sub">Start practicing. Ace your interviews.</p>
+
+            <div class="input-group">
+                <label>Name</label>
+                <input type="text" id="name" placeholder="Your name">
+            </div>
+
+            <div class="input-group">
+                <label>Email</label>
+                <input type="email" id="email" placeholder="you@example.com">
+            </div>
+
+            <div class="input-group">
+                <label>Password</label>
+                <input type="password" id="password" placeholder="Min. 6 characters">
+            </div>
+
+            <button class="start-btn" id="signupBtn">Create account →</button>
+            <p class="error-msg" id="errorMsg"></p>
+
+            <p class="auth-switch">Already have an account? <a href="/login">Log in</a></p>
+        </div>
+    </main>
+
+    <script>
+        document.getElementById("signupBtn").addEventListener("click", async () => {
+            const name = document.getElementById("name").value.trim();
+            const email = document.getElementById("email").value.trim();
+            const password = document.getElementById("password").value;
+            const errorMsg = document.getElementById("errorMsg");
+            const btn = document.getElementById("signupBtn");
+
+            if (!name || !email || !password) {
+                errorMsg.textContent = "Please fill in all fields.";
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = "Creating account...";
+
+            try {
+                const res = await fetch("/api/signup", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    credentials: "include",
+                    body: JSON.stringify({name, email, password})
+                });
+                const data = await res.json();
+                if (data.error) throw new Error(data.error);
+
+                localStorage.setItem("user_name", data.name);
+                localStorage.setItem("user_id", data.user_id);
+                window.location.href = "/";
+            } catch (err) {
+                errorMsg.textContent = err.message;
+                btn.disabled = false;
+                btn.textContent = "Create account →";
+            }
+        });
+
+        document.addEventListener("keydown", e => {
+            if (e.key === "Enter") document.getElementById("signupBtn").click();
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PrepMirror — Your Report</title>
+    <link rel="stylesheet" href="/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+</head>
+<body class="result-page">
+    <div class="noise"></div>
+
+    <header>
+        <a href="/" class="logo">PrepMirror<span class="dot">.</span></a>
+        <nav class="nav">
+            <a href="/history" class="nav-link">My History</a>
+            <a href="/" class="nav-btn">New Interview →</a>
+        </nav>
+    </header>
+
+    <main class="result-container">
+
+        <!-- TOP SUMMARY CARD -->
+        <div class="result-card">
+            <div class="card-label">INTERVIEW REPORT</div>
+            <h1 id="projectTitle">Loading...</h1>
+
+            <!-- Overall impression -->
+            <div class="impression-box">
+                <span class="impression-label">INTERVIEWER'S OVERALL TAKE</span>
+                <p id="overallImpression"></p>
+            </div>
+
+            <!-- Strong + Weak topics -->
+            <div class="topics-row">
+                <div class="topic-col">
+                    <h3>✅ Strong Topics</h3>
+                    <div class="tags" id="strongTopics"></div>
+                </div>
+                <div class="topic-col">
+                    <h3>⚠️ Weak Topics</h3>
+                    <div class="tags" id="weakTopics"></div>
+                </div>
+            </div>
+
+            <!-- Most missed keywords -->
+            <div class="report-section">
+                <h3>🔑 Most Missed Keywords</h3>
+                <p class="section-sub">These terms came up repeatedly but you didn't mention them:</p>
+                <div class="tags" id="missedKeywords"></div>
+            </div>
+
+            <!-- Top tip -->
+            <div class="tip-box">
+                <span class="tip-label">TOP TIP FOR YOUR REAL INTERVIEW</span>
+                <p id="topTip"></p>
+            </div>
+        </div>
+
+        <!-- PER QUESTION BREAKDOWN -->
+        <div class="section-header">
+            <h2>Question by Question</h2>
+            <p>Expand each to see your answer, gap analysis, and keywords</p>
+        </div>
+
+        <div id="qaBreakdown"></div>
+
+        <div class="result-actions">
+            <button class="start-btn" onclick="window.location.href='/'">Try Another Project →</button>
+            <button class="outline-btn" onclick="window.location.href='/history'">View All Sessions</button>
+        </div>
+
+    </main>
+
+    <script>
+        const report = JSON.parse(localStorage.getItem("report") || "{}");
+        const projectName = localStorage.getItem("project_name_report") || "Your Project";
+        const sessionId = localStorage.getItem("session_id_report");
+
+        document.getElementById("projectTitle").textContent = projectName;
+        document.getElementById("overallImpression").textContent = report.overall_impression || "";
+        document.getElementById("topTip").textContent = report.top_tip || "";
+
+        // Strong topics
+        (report.strong_topics || []).forEach(t => {
+            const tag = document.createElement("span");
+            tag.className = "tag";
+            tag.textContent = t;
+            document.getElementById("strongTopics").appendChild(tag);
+        });
+
+        // Weak topics
+        (report.weak_topics || []).forEach(t => {
+            const tag = document.createElement("span");
+            tag.className = "tag weak-tag";
+            tag.textContent = t;
+            document.getElementById("weakTopics").appendChild(tag);
+        });
+
+        // Most missed keywords
+        const missedEl = document.getElementById("missedKeywords");
+        if ((report.most_missed_keywords || []).length === 0) {
+            missedEl.innerHTML = `<span style="color:var(--muted);font-size:0.8rem;font-family:var(--font-mono)">None — great keyword coverage!</span>`;
+        } else {
+            (report.most_missed_keywords || []).forEach(k => {
+                const tag = document.createElement("span");
+                tag.className = "tag weak-tag";
+                tag.textContent = k;
+                missedEl.appendChild(tag);
+            });
+        }
+
+        // Load per-question breakdown from history API
+        if (sessionId) {
+            fetch(`/api/history/${sessionId}`, {credentials: "include"})
+                .then(r => r.json())
+                .then(detail => {
+                    const container = document.getElementById("qaBreakdown");
+                    if (!detail.qa || detail.qa.length === 0) return;
+
+                    detail.qa.forEach((qa, i) => {
+                        const card = document.createElement("div");
+                        card.className = `qa-card ${qa.skipped ? "qa-card-skipped" : ""}`;
+
+                        const kwHitHtml = (qa.keywords_hit || []).map(k => `<span class="kw-chip hit">✓ ${k}</span>`).join("");
+                        const kwMissHtml = (qa.keywords_missed || []).map(k => `<span class="kw-chip miss">✗ ${k}</span>`).join("");
+
+                        card.innerHTML = `
+                            <div class="qa-card-header" onclick="this.parentElement.classList.toggle('open')">
+                                <div class="qa-card-meta">
+                                    <span class="qa-topic-badge">${qa.topic}</span>
+                                    ${qa.is_followup ? '<span class="qa-followup-badge">↳ Follow-up</span>' : ""}
+                                    ${qa.skipped ? `<span class="qa-skip-badge">⏭ Skipped${qa.skip_reason ? ` — ${qa.skip_reason.replace(/_/g,' ')}` : ""}</span>` : ""}
+                                </div>
+                                <div class="qa-card-q">Q${i+1}: ${qa.question}</div>
+                                <span class="expand-arrow">↓</span>
+                            </div>
+                            <div class="qa-card-body">
+                                ${qa.skipped ? `
+                                    <div class="qa-skipped-msg">This question was skipped.</div>
+                                ` : `
+                                    <div class="qa-answer-wrap">
+                                        <div class="qa-section-label">YOUR ANSWER</div>
+                                        <div class="qa-answer-text">${qa.answer}</div>
+                                    </div>
+                                    <div class="qa-analysis-wrap">
+                                        <div class="qa-section-label">GAP ANALYSIS</div>
+                                        <div class="qa-gap-text">${qa.gap_analysis || "—"}</div>
+                                    </div>
+                                    <div class="qa-keywords-wrap">
+                                        <div class="qa-section-label">KEYWORDS</div>
+                                        <div class="kw-chips-row">
+                                            ${kwHitHtml}${kwMissHtml}
+                                        </div>
+                                    </div>
+                                    <div class="qa-impression-wrap">
+                                        <div class="qa-section-label">INTERVIEWER'S REACTION</div>
+                                        <div class="qa-impression-text">"${qa.interviewer_impression || "—"}"</div>
+                                    </div>
+                                `}
+                            </div>
+                        `;
+                        container.appendChild(card);
+                    });
+                })
+                .catch(() => {
+                    document.getElementById("qaBreakdown").innerHTML =
+                        `<p style="color:var(--muted);font-family:var(--font-mono);font-size:0.8rem">Log in to see per-question breakdown.</p>`;
+                });
+        }
+    </script>
+</body>
+</html>

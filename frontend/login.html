@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PrepMirror — Login</title>
+    <link rel="stylesheet" href="/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+</head>
+<body class="auth-page">
+    <div class="noise"></div>
+
+    <header>
+        <a href="/" class="logo">PrepMirror<span class="dot">.</span></a>
+    </header>
+
+    <main class="auth-container">
+        <div class="auth-card">
+            <div class="card-label">WELCOME BACK</div>
+            <h1>Log in</h1>
+            <p class="sub">Continue your interview prep.</p>
+
+            <div class="input-group">
+                <label>Email</label>
+                <input type="email" id="email" placeholder="you@example.com">
+            </div>
+
+            <div class="input-group">
+                <label>Password</label>
+                <input type="password" id="password" placeholder="••••••••">
+            </div>
+
+            <button class="start-btn" id="loginBtn">Log in →</button>
+            <p class="error-msg" id="errorMsg"></p>
+
+            <p class="auth-switch">Don't have an account? <a href="/signup">Sign up</a></p>
+        </div>
+    </main>
+
+    <script>
+        // If already logged in, redirect
+        fetch("/api/me", {credentials: "include"})
+            .then(r => r.json())
+            .then(d => { if (d.logged_in) window.location.href = "/"; });
+
+        document.getElementById("loginBtn").addEventListener("click", async () => {
+            const email = document.getElementById("email").value.trim();
+            const password = document.getElementById("password").value;
+            const errorMsg = document.getElementById("errorMsg");
+            const btn = document.getElementById("loginBtn");
+
+            if (!email || !password) {
+                errorMsg.textContent = "Please fill in all fields.";
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = "Logging in...";
+
+            try {
+                const res = await fetch("/api/login", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    credentials: "include",
+                    body: JSON.stringify({email, password})
+                });
+
+                const text = await res.text();
+                let data = null;
+                const contentType = res.headers.get("Content-Type") || "";
+                if (contentType.includes("application/json")) {
+                    data = JSON.parse(text);
+                }
+
+                if (!res.ok) {
+                    const message = data?.error || text || `Server error ${res.status}`;
+                    throw new Error(message);
+                }
+                if (!data) {
+                    throw new Error("Server returned an invalid response.");
+                }
+
+                localStorage.setItem("user_name", data.name);
+                localStorage.setItem("user_id", data.user_id);
+                window.location.href = "/";
+            } catch (err) {
+                errorMsg.textContent = err.message;
+                btn.disabled = false;
+                btn.textContent = "Log in →";
+            }
+        });
+
+        // Enter key
+        document.addEventListener("keydown", e => {
+            if (e.key === "Enter") document.getElementById("loginBtn").click();
+        });
+    </script>
+</body>
+</html>

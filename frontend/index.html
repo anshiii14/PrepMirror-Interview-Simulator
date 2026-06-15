@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PrepMirror — Interview Simulator</title>
+    <link rel="stylesheet" href="/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+</head>
+<body class="upload-page">
+    <div class="noise"></div>
+
+    <header>
+        <a href="/" class="logo">PrepMirror<span class="dot">.</span></a>
+        <nav class="nav" id="nav">
+            <!-- Filled by JS based on login state -->
+        </nav>
+    </header>
+
+    <main class="upload-container">
+        <div class="upload-card">
+            <div class="card-label">STEP 01</div>
+            <h1>Upload your README</h1>
+            <p class="sub">We'll read your project and simulate a real technical interview — one question at a time.</p>
+
+            <div class="drop-zone" id="dropZone">
+                <div class="drop-icon">⌘</div>
+                <p>Drop your README.md here</p>
+                <span>or</span>
+                <label for="fileInput" class="file-btn">Browse File</label>
+                <input type="file" id="fileInput" accept=".md,.txt" hidden>
+            </div>
+
+            <div class="divider"><span>or paste it directly</span></div>
+
+            <textarea id="readmeText" placeholder="Paste your README content here..."></textarea>
+
+            <button class="start-btn" id="startBtn">
+                <span id="btnText">Start Interview →</span>
+                <span id="btnLoader" hidden>Analyzing your project...</span>
+            </button>
+
+            <p class="error-msg" id="errorMsg"></p>
+        </div>
+
+        <div class="how-it-works">
+            <div class="step">
+                <span class="step-num">01</span>
+                <p>Upload README → AI reads your project</p>
+            </div>
+            <div class="step">
+                <span class="step-num">02</span>
+                <p>Answer questions one by one, like a real interview</p>
+            </div>
+            <div class="step">
+                <span class="step-num">03</span>
+                <p>Get a preparedness score + weak topic breakdown</p>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // Check login state and update nav
+        fetch("/api/me", {credentials: "include"})
+            .then(r => r.json())
+            .then(data => {
+                const nav = document.getElementById("nav");
+                if (data.logged_in) {
+                    nav.innerHTML = `
+                        <span class="nav-name">Hi, ${data.name.split(' ')[0]} 👋</span>
+                        <a href="/history" class="nav-link">My History</a>
+                        <button class="nav-logout" id="logoutBtn">Logout</button>
+                    `;
+                    document.getElementById("logoutBtn").addEventListener("click", async () => {
+                        await fetch("/api/logout", {method: "POST", credentials: "include"});
+                        localStorage.removeItem("user_name");
+                        localStorage.removeItem("user_id");
+                        window.location.reload();
+                    });
+                } else {
+                    nav.innerHTML = `
+                        <a href="/login" class="nav-link">Log in</a>
+                        <a href="/signup" class="nav-btn">Sign up</a>
+                    `;
+                }
+            });
+
+        // File drop
+        const dropZone = document.getElementById("dropZone");
+        const fileInput = document.getElementById("fileInput");
+        const readmeText = document.getElementById("readmeText");
+
+        dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("drag-over"); });
+        dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-over"));
+        dropZone.addEventListener("drop", e => {
+            e.preventDefault();
+            dropZone.classList.remove("drag-over");
+            if (e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]);
+        });
+        fileInput.addEventListener("change", () => { if (fileInput.files[0]) readFile(fileInput.files[0]); });
+
+        function readFile(file) {
+            const reader = new FileReader();
+            reader.onload = e => {
+                readmeText.value = e.target.result;
+                dropZone.querySelector("p").textContent = `✓ ${file.name} loaded`;
+                dropZone.style.borderColor = "var(--accent)";
+            };
+            reader.readAsText(file);
+        }
+
+        // Start interview
+        document.getElementById("startBtn").addEventListener("click", async () => {
+            const text = readmeText.value.trim();
+            const errorMsg = document.getElementById("errorMsg");
+            if (!text) { errorMsg.textContent = "Please upload or paste your README first."; return; }
+
+            document.getElementById("btnText").hidden = true;
+            document.getElementById("btnLoader").hidden = false;
+            document.getElementById("startBtn").disabled = true;
+            errorMsg.textContent = "";
+
+            try {
+                const res = await fetch("/api/start", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    credentials: "include",
+                    body: JSON.stringify({readme_text: text})
+                });
+                const data = await res.json();
+                if (data.error) throw new Error(data.error);
+
+                localStorage.setItem("session_id", data.session_id);
+                localStorage.setItem("project_name", data.project_name);
+                localStorage.setItem("project_analysis", JSON.stringify(data.project_analysis));
+                localStorage.setItem("current_question", data.question);
+                localStorage.setItem("current_topic", data.topic);
+                localStorage.setItem("conversation_history", JSON.stringify([]));
+                localStorage.setItem("topics_covered", JSON.stringify([]));
+
+                window.location.href = "/interview";
+            } catch (err) {
+                errorMsg.textContent = "Something went wrong: " + err.message;
+                document.getElementById("btnText").hidden = false;
+                document.getElementById("btnLoader").hidden = true;
+                document.getElementById("startBtn").disabled = false;
+            }
+        });
+    </script>
+</body>
+</html>
